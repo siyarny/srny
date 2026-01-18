@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code Syntax Converter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        }
+        .gradient-text {
+            background: linear-gradient(to right, #e2e8f0, #94a3b8, #475569);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .spinning {
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body>
+    <div id="app"></div>
+
+    <script>
+        function detectLanguage(code) {
+            const trimmedCode = code.trim();
+            
+            if (/^def\s+\w+\(|^class\s+\w+:|^\s*import\s+\w+|^\s*from\s+\w+\s+import/.test(trimmedCode)) {
+                return 'Python';
+            }
+            
+            if (/^public\s+class|^class\s+\w+\s*{|fun\s+\w+\(|val\s+\w+\s*=|var\s+\w+\s*=/.test(trimmedCode)) {
+                if (/fun\s+\w+\(|val\s+\w+|var\s+\w+/.test(trimmedCode)) {
+                    return 'Kotlin';
+                }
+                return 'Java';
+            }
+            
+            if (/^func\s+\w+\(|^let\s+\w+|^var\s+\w+|import\s+Foundation|import\s+UIKit/.test(trimmedCode)) {
+                return 'Swift';
+            }
+            
+            if (/^<\?php|^\$\w+\s*=/.test(trimmedCode)) {
+                return 'PHP';
+            }
+            
+            if (/#include\s*<|using\s+namespace\s+std|std::|cout\s*<<|cin\s*>>/.test(trimmedCode)) {
+                return 'C++';
+            }
+            
+            if (/^using\s+System|^namespace\s+\w+|Console\.WriteLine|Console\.ReadLine/.test(trimmedCode)) {
+                return 'C#';
+            }
+            
+            if (/^function\s+\w+\(|^const\s+\w+\s*=|^let\s+\w+\s*=|^var\s+\w+\s*=|console\.log\(|=>/.test(trimmedCode)) {
+                return 'JavaScript';
+            }
+            
+            return 'Unknown';
+        }
+
+        function convertSyntax(code, fromLang, toLang) {
+            let converted = code;
+            
+            if (toLang === 'python') {
+                converted = converted.replace(/function\s+(\w+)\s*\(/g, 'def $1(');
+                converted = converted.replace(/const\s+(\w+)\s*=\s*([^;]+);?/g, '$1 = $2');
+                converted = converted.replace(/let\s+(\w+)\s*=\s*([^;]+);?/g, '$1 = $2');
+                converted = converted.replace(/var\s+(\w+)\s*=\s*([^;]+);?/g, '$1 = $2');
+                converted = converted.replace(/console\.log\(/g, 'print(');
+                converted = converted.replace(/\{/g, ':');
+                converted = converted.replace(/\}/g, '');
+                converted = converted.replace(/;$/gm, '');
+
+            } else if (toLang === 'javascript') {
+                converted = converted.replace(/def\s+(\w+)\s*\(/g, 'function $1(');
+                converted = converted.replace(/^(\w+)\s*=\s*([^:\n]+)$/gm, 'let $1 = $2;');
+                converted = converted.replace(/print\(/g, 'console.log(');
+
+            } else if (toLang === 'java') {
+                converted = converted.replace(/def\s+(\w+)\s*\(/g, 'public void $1(');
+                converted = converted.replace(/print\(/g, 'System.out.println(');
+                converted = 'public class Main {\n    public static void main(String[] args) {\n' + 
+                           converted.split('\n').map(function(line) { return '        ' + line; }).join('\n') + 
+                           '\n    }\n}';
+
+            } else if (toLang === 'kotlin') {
+                converted = converted.replace(/def\s+(\w+)\s*\(/g, 'fun $1(');
+                converted = converted.replace(/^(\w+)\s*=\s*([^:\n]+)$/gm, 'val $1 = $2');
+                converted = converted.replace(/print\(/g, 'println(');
+
+            } else if (toLang === 'swift') {
+                converted = converted.replace(/def\s+(\w+)\s*\(/g, 'func $1(');
+                converted = converted.replace(/^(\w+)\s*=\s*([^:\n]+)$/gm, 'let $1 = $2');
+                converted = converted.replace(/print\(/g, 'print(');
+
+            } else if (toLang === 'php') {
+                converted = '<?php\n' + converted;
+                converted = converted.replace(/def\s+(\w+)\s*\(/g, 'function $1(');
+                converted = converted.replace(/^(\w+)\s*=\s*([^:\n]+)$/gm, '$$1 = $2;');
+                converted = converted.replace(/print\(/g, 'echo(');
+                converted += '\n?>';
+
+            } else if (toLang === 'cpp') {
+                let body = converted.replace(/print\((.*)\)/g, 'cout << $1;');
+
+                converted =
+                `#include <iostream>
+using namespace std;
+
+int main() {
+${body}
+return 0;
+}`;
+                
+            } else if (toLang === 'csharp') {
+                converted = converted.replace(/def\s+(\w+)\s*\(/g, 'public void $1(');
+                converted = converted.replace(/print\(/g, 'Console.WriteLine(');
+                converted = 'using System;\n\nclass Program {\n    static void Main() {\n' + 
+                           converted.split('\n').map(function(line) { return '        ' + line; }).join('\n') + 
+                           '\n    }\n}';
+            }
+            
+            return converted;
+        }
+        
+        var state = {
+            sourceLanguage: 'auto',
+            targetLanguage: 'python',
+            sourceCode: '',
+            convertedCode: '',
+            isConverting: false,
+            error: '',
+            copied: false,
+            detectedLanguage: ''
+        };
+
+        var languages = [
+            { value: 'python', label: 'Python' },
+            { value: 'kotlin', label: 'Kotlin' },
+            { value: 'swift', label: 'Swift' },
+            { value: 'php', label: 'PHP' },
+            { value: 'cpp', label: 'C++' },
+            { value: 'csharp', label: 'C#' },
+            { value: 'javascript', label: 'JavaScript' },
+            { value: 'java', label: 'Java' }
+        ];
+
+        function handleConvert() {
+            if (!state.sourceCode.trim()) {
+                state.error = 'Please enter some code to convert';
+                render();
+                return;
+            }
+
+            if (state.sourceLanguage !== 'auto' && state.sourceLanguage === state.targetLanguage) {
+                state.error = 'Source and target languages cannot be the same';
+                render();
+                return;
+            }
+
+            state.isConverting = true;
+            state.error = '';
+            state.convertedCode = '';
+            state.detectedLanguage = '';
+            render();
+
+            setTimeout(function() {
+                try {
+                    var detectedLang = state.sourceLanguage;
+                    
+                    if (state.sourceLanguage === 'auto') {
+                        detectedLang = detectLanguage(state.sourceCode).toLowerCase();
+                        state.detectedLanguage = detectLanguage(state.sourceCode);
+                        
+                        if (detectedLang === 'unknown') {
+                            state.error = 'Could not detect the source language. Please select it manually.';
+                            state.isConverting = false;
+                            render();
+                            return;
+                        }
+                    }
+                    
+                    var result = convertSyntax(state.sourceCode, detectedLang, state.targetLanguage);
+                    state.convertedCode = result;
+                    
+                } catch (err) {
+                    state.error = 'An error occurred during conversion. Please try again.';
+                    console.error('Conversion error:', err);
+                } finally {
+                    state.isConverting = false;
+                    render();
+                }
+            }, 1000);
+        }
+
+        function handleCopy() {
+            navigator.clipboard.writeText(state.convertedCode).then(function() {
+                state.copied = true;
+                render();
+                setTimeout(function() {
+                    state.copied = false;
+                    render();
+                }, 2000);
+            }).catch(function(err) {
+                console.error('Failed to copy:', err);
+            });
+        }
+
+        function render() {
+            var app = document.getElementById('app');
+            var languageOptions = languages.map(function(lang) {
+                var selected = state.sourceLanguage === lang.value ? 'selected' : '';
+                return '<option value="' + lang.value + '" ' + selected + '>' + lang.label + '</option>';
+            }).join('');
+            
+            var targetLanguageOptions = languages.map(function(lang) {
+                var selected = state.targetLanguage === lang.value ? 'selected' : '';
+                return '<option value="' + lang.value + '" ' + selected + '>' + lang.label + '</option>';
+            }).join('');
+
+            var detectedText = state.detectedLanguage ? '<span class="ml-2 text-xs text-green-300">(Detected: ' + state.detectedLanguage + ')</span>' : '';
+            
+            var copyButton = state.convertedCode ? '<button onclick="handleCopy()" class="flex items-center gap-1 px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm transition-colors">' + (state.copied ? '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg> Copied!' : '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Copy') + '</button>' : '';
+            
+            var errorMessage = state.error ? '<div class="mt-4 p-3 bg-red-500 bg-opacity-20 border border-red-500 border-opacity-50 rounded-lg text-red-200 text-sm">' + state.error + '</div>' : '';
+
+            var buttonContent = state.isConverting ? '<svg class="spinning" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line></svg> Converting...' : '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg> Convert Code';
+
+            app.innerHTML = '<div class="min-h-screen bg-gradient-to-br from-slate-900 via-blue-600 to-slate-900 p-6"><div class="max-w-7xl mx-auto"><div class="text-center mb-8"><div class="text-6xl font-serif font-bold mb-4 tracking-widest" style="color:#ffffff;filter:drop-shadow(0 0px 0px rgb(0 0 0 / 1));">SIYAR M SABRI</div><h1 class="text-4xl font-bold text-white mb-2">CodeVerter</h1><p class="text-purple-200">Convert code between Python, Kotlin, Swift, PHP, C++, and C#</p></div><div class="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-6 shadow-2xl border border-white border-opacity-20"><div class="flex flex-wrap items-center gap-4 mb-6"><div class="flex-1" style="min-width: 200px;"><label class="block text-sm font-medium text-purple-200 mb-2">Source Language</label><select id="sourceLanguage" class="w-full px-4 py-2 bg-white bg-opacity-20 border border-white border-opacity-30 rounded-lg text-black focus:outline-none focus:ring-2 focus:ring-purple-500" onchange="state.sourceLanguage = this.value; render();"><option value="auto">Auto-detect</option>' + languageOptions + '</select></div><div class="flex items-center justify-center pt-6"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-purple-300"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg></div><div class="flex-1" style="min-width: 200px;"><label class="block text-sm font-medium text-purple-200 mb-2">Target Language</label><select id="targetLanguage" class="w-full px-4 py-2 bg-white bg-opacity-20 border border-white border-opacity-30 rounded-lg text-black focus:outline-none focus:ring-2 focus:ring-purple-500" onchange="state.targetLanguage = this.value; render();">' + targetLanguageOptions + '</select></div></div><div class="grid md:grid-cols-2 gap-6"><div><label class="block text-sm font-medium text-purple-200 mb-2">Source Code</label><textarea id="sourceCode" placeholder="Paste or write your code here..." class="w-full h-96 px-4 py-3 bg-slate-900 border border-white border-opacity-30 rounded-lg text-white font-mono text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 resize-none" oninput="state.sourceCode = this.value;">' + state.sourceCode + '</textarea></div><div><div class="flex items-center justify-between mb-2"><label class="block text-sm font-medium text-purple-200">Converted Code ' + detectedText + '</label>' + copyButton + '</div><textarea readonly placeholder="Converted code will appear here..." class="w-full h-96 px-4 py-3 bg-slate-900 border border-white border-opacity-30 rounded-lg text-white font-mono text-sm focus:outline-none resize-none">' + state.convertedCode + '</textarea></div></div>' + errorMessage + '<div class="mt-6 flex justify-center"><button onclick="handleConvert()" ' + (state.isConverting ? 'disabled' : '') + ' class="px-8 py-3 bg-gradient-to-r from-blue-600 to-blue-600 hover:from-white-700 hover:to-white-700 disabled:from-gray-600 disabled:to-gray-600 text-white font-semibold rounded-lg shadow-lg transition-all transform hover:scale-105 disabled:scale-100 disabled:cursor-not-allowed flex items-center gap-2">' + buttonContent + '</button></div></div><div class="mt-6 text-center text-purple-200 text-sm"><p>Syntax conversion for educational purposes</p><p class="text-xs mt-2 font-bold text-purple-200">Note: It may have mistakes.</p></div></div></div>';
+        }
+
+        render();
+    </script>
+</body>
+</html>
